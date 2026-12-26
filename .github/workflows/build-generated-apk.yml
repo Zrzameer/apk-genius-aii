@@ -45,6 +45,10 @@ jobs:
           from pathlib import Path
 
           data = json.loads(Path("project.json").read_text())
+
+          if not data.get("success"):
+              raise SystemExit("AI project generation failed")
+
           files = data.get("files", [])
 
           if not files:
@@ -63,6 +67,13 @@ jobs:
 
           print("Generated", len(files), "project files")
           PY
+
+      - name: Check Gradle Project
+        run: |
+          test -f generated-project/settings.gradle.kts
+          test -f generated-project/app/build.gradle.kts
+          test -f generated-project/app/src/main/AndroidManifest.xml
+          echo "Project structure verified"
 
       - name: Build APK
         run: |
