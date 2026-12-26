@@ -1,0 +1,78 @@
+name: APK GENIUS AI - Generated APK Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "Describe the Android app"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Generate Android Project
+        env:
+          APP_PROMPT: ${{ inputs.prompt }}
+          BACKEND_URL: https://apk-genius-ai-backend.zameerzr3.workers.dev
+        run: |
+          curl --fail-with-body -X POST "$BACKEND_URL/generate-project" \
+            -H "Content-Type: application/json" \
+            -d "$(python3 -c 'import json,os; print(json.dumps({"prompt":os.environ["APP_PROMPT"]}))')" \
+            -o project.json
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("project.json").read_text())
+          files = data.get("files", [])
+
+          if not files:
+              raise SystemExit("No project files returned by AI")
+
+          root = Path("generated-project").resolve()
+
+          for item in files:
+              path = (root / item["path"]).resolve()
+
+              if not path.is_relative_to(root):
+                  raise SystemExit("Invalid project file path")
+
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_text(item["content"], encoding="utf-8")
+
+          print("Generated", len(files), "project files")
+          PY
+
+      - name: Build APK
+        run: |
+          cd generated-project
+          gradle assembleDebug
+
+      - name: Upload Generated APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: APK-GENIUS-AI-GENERATED-APK
+          path: generated-project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
