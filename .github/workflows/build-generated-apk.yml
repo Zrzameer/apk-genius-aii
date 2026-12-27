@@ -35,10 +35,15 @@ jobs:
           APP_PROMPT: ${{ inputs.prompt }}
           BACKEND_URL: https://apk-genius-ai-backend.zameerzr3.workers.dev
         run: |
-          curl --fail-with-body -X POST "$BACKEND_URL/generate-project" \
+          curl -sS -X POST "$BACKEND_URL/generate-project" \
             -H "Content-Type: application/json" \
             -d "$(python3 -c 'import json,os; print(json.dumps({"prompt":os.environ["APP_PROMPT"]}))')" \
             -o project.json
+
+          echo "========== BACKEND RESPONSE =========="
+          cat project.json
+          echo ""
+          echo "======================================"
 
           python3 - <<'PY'
           import json
@@ -47,7 +52,10 @@ jobs:
           data = json.loads(Path("project.json").read_text())
 
           if not data.get("success"):
-              raise SystemExit("AI project generation failed")
+              raise SystemExit(
+                  "AI GENERATION FAILED: " +
+                  str(data.get("error", "Unknown error"))
+              )
 
           files = data.get("files", [])
 
